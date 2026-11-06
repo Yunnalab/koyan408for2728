@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>最短路径算法可视化 · Dijkstra / Floyd</title>
+<style>
+  :root{
+    --bg:#0d1120; --bg2:#141a2c; --panel:#171e33; --line:#26304d;
+    --text:#e8edf9; --muted:#8f9cbb;
+    --amber:#ffb454; --green:#4ade80; --blue:#38bdf8; --purple:#c084fc;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 700px at 15% -10%,#1c2645 0%,var(--bg) 55%) fixed;
+    color:var(--text);
+    font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    padding:20px 24px 44px; max-width:1480px; margin:0 auto;
+  }
+  header h1{font-size:22px;margin:0 0 6px;letter-spacing:.4px}
+  header .sub{margin:0;color:var(--muted);font-size:13.5px;line-height:1.65}
+  .tabs{display:flex;gap:10px;margin:16px 0 14px;flex-wrap:wrap}
+  .tab{background:var(--panel);color:var(--muted);border:1px solid var(--line);
+       padding:9px 18px;border-radius:999px;font-size:14px;cursor:pointer;transition:.18s;font-family:inherit}
+  .tab:hover{color:var(--text);border-color:#3a4870}
+  .tab.active{background:linear-gradient(180deg,#2b3c66,#1d2743);color:#fff;border-color:#4d63a0;
+       box-shadow:0 6px 20px -10px #6f8cff}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 434px;gap:18px;align-items:start}
+  main.floyd{grid-template-columns:minmax(0,1fr) 486px}
+  @media(max-width:1060px){main{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,rgba(31,40,66,.92),rgba(19,25,42,.94));
+        border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+  .card h2{font-size:13px;letter-spacing:.6px;color:var(--muted);margin:0 0 10px;font-weight:600}
+  .stage svg{width:100%;height:auto;display:block}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+  /* ---- SVG ---- */
+  .edge{stroke:#3a4568;stroke-width:2.5;transition:stroke .18s,stroke-width .18s}
+  .edge.tree{stroke:var(--green);stroke-width:3.6;stroke-linecap:round}
+  .edge.active{stroke:var(--blue);stroke-width:5.5;stroke-linecap:round}
+  .edge.pathedge{stroke:var(--purple);stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(192,132,252,.55))}
+  .ew{fill:#95a3c6;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+      paint-order:stroke;stroke:#0d1120;stroke-width:4.5px;stroke-linejoin:round}
+  .node circle{fill:#1e2740;stroke:#4a5a86;stroke-width:2.4;transition:.2s}
+  .node text.nl{fill:#dbe4f7;font-size:15px;font-weight:700;text-anchor:middle;
+      dominant-baseline:central;font-family:ui-monospace,monospace}
+  .node text.dl{fill:#9dabc9;font-size:12.5px;text-anchor:middle;font-family:ui-monospace,monospace;
+      paint-order:stroke;stroke:#101728;stroke-width:4.5px;stroke-linejoin:round}
+  .node.frontier circle{stroke:var(--blue);stroke-width:2.8}
+  .node.cand circle{stroke:var(--blue);stroke-width:2.6;stroke-dasharray:5 4}
+  .node.done circle{fill:#12351f;stroke:var(--green);stroke-width:3}
+  .node.path circle{fill:#2a1c3d;stroke:var(--purple);stroke-width:3}
+  .node.path text.dl{fill:#e3c8ff}
+  .node.done.current circle{fill:#12351f;stroke:var(--amber);stroke-width:3.6;
+      filter:drop-shadow(0 0 10px rgba(255,180,84,.5))}
+  .node.current circle{fill:#3b2a10;stroke:var(--amber);stroke-width:3.8;
+      filter:drop-shadow(0 0 12px rgba(255,180,84,.7))}
+  .node.current text.dl{fill:var(--amber);font-weight:700}
+
+  /* ---- 消息条 ---- */
+  .msg{margin-top:12px;background:rgba(56,189,248,.07);border-left:3px solid var(--blue);
+       border-radius:10px;padding:11px 14px;font-size:13.6px;line-height:1.8;
+       min-height:66px;color:#dce8ff}
+  .msg b{color:#fff}
+  .msg .k{color:var(--amber);font-weight:700}
+
+  /* ---- Dijkstra 三个数组 ---- */
+  table.arr{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed;
+       font-family:ui-monospace,monospace;font-size:13px}
+  table.arr th{color:var(--muted);font-size:12px;font-weight:600;text-align:center;padding:2px 0}
+  table.arr th.rl{text-align:left;padding-left:8px;color:#a8b8dc;letter-spacing:.3px}
+  table.arr td{text-align:center;padding:7px 0;border-radius:6px;
+       background:rgba(255,255,255,.022);transition:background .18s,color .18s}
+  table.arr td.fin{color:#5f6c8c}
+  table.arr td.fin.on{color:var(--green);font-weight:800;background:rgba(74,222,128,.16)}
+  table.arr td.dst{color:#e2eaff}
+  table.arr td.dst.inf{color:#5c688a}
+  table.arr td.pth{color:#b9c6e4}
+  table.arr td.hl{box-shadow:inset 0 0 0 1.5px rgba(255,180,84,.6)}
+  table.arr td.hlcand{box-shadow:inset 0 0 0 1.5px rgba(56,189,248,.55)}
+  table.arr td.fg{animation:flashg .6s ease}
+  table.arr td.fb{animation:flashb .6s ease}
+  @keyframes flashg{0%{background:rgba(74,222,128,.65);color:#eafff2}100%{}}
+  @keyframes flashb{0%{background:rgba(56,189,248,.6);color:#eaf7ff}100%{}}
+
+  /* ---- Floyd 矩阵：彩带扫描法 ---- */
+  .matwrap{overflow-x:auto}
+  table.mat{border-collapse:separate;border-spacing:3px;font-family:ui-monospace,monospace;
+       font-size:13px;width:100%}
+  table.mat th{color:var(--muted);font-weight:600;font-size:12px;padding:2px 0;text-align:center}
+  table.mat td{text-align:center;padding:7px 0;border-radius:7px;color:#e9f0ff;
+       border:1px solid rgba(255,255,255,.05);transition:background .18s,box-shadow .18s}
+  table.mat td.diag{color:#7886a6}
+  table.mat td.inf{color:#6b7794}
+  /* 三条彩带：彩带上的数字本轮不变 */
+  table.mat td.bandrow{background:rgba(56,189,248,.20)!important;
+       box-shadow:inset 0 0 0 1px rgba(56,189,248,.5)}
+  table.mat td.bandcol{background:rgba(192,132,252,.20)!important;
+       box-shadow:inset 0 0 0 1px rgba(192,132,252,.5)}
+  table.mat td.banddiag{background:rgba(148,163,184,.16)!important;
+       box-shadow:inset 0 0 0 1px rgba(148,163,184,.38)}
+  /* 正在检查的格子 / 两个取数来源 */
+  table.mat td.cursor{background:rgba(255,180,84,.28)!important;
+       box-shadow:inset 0 0 0 2px var(--amber);color:#ffe6bd;font-weight:800}
+  table.mat td.helper-row{box-shadow:inset 0 0 0 2px var(--blue)!important}
+  table.mat td.helper-col{box-shadow:inset 0 0 0 2px var(--purple)!important}
+  table.mat td.center{box-shadow:inset 0 0 0 2px rgba(255,255,255,.42)!important;
+       font-weight:800;color:#fff}
+  table.mat td.upd{background:rgba(74,222,128,.45)!important;
+       box-shadow:inset 0 0 0 2px var(--green)!important;
+       color:#eafff2;font-weight:800;animation:pop .5s ease}
+  @keyframes pop{0%{transform:scale(1.28);filter:brightness(1.6)}100%{transform:scale(1)}}
+  /* 算式条 */
+  .fxbox{margin-top:12px;background:#0e1526;border:1px solid var(--line);border-radius:10px;
+       padding:10px 12px;font-family:ui-monospace,monospace;font-size:12.5px;
+       line-height:1.85;color:#cfd9f2;min-height:86px}
+  .fxbox .ttl{color:var(--muted);font-size:11.5px;letter-spacing:.3px;margin-bottom:4px}
+  .fxbox .cv{color:var(--amber);font-weight:800}
+  .fxbox .cb{color:#7dd3fc;font-weight:700}
+  .fxbox .cp{color:#d8b4fe;font-weight:700}
+  .fxbox .ok{color:var(--green);font-weight:700}
+  .fxbox .no{color:#8c99b8}
+  .fxbox .bar{height:3px;border-radius:2px;background:#1d2743;margin-top:9px;overflow:hidden}
+  .fxbox .bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#c084fc);
+       transition:width .15s}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+  .log{margin-top:10px;border-top:1px solid rgba(255,255,255,.07);padding-top:8px;
+       max-height:132px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:11.5px;
+       line-height:1.75;color:#8d9ab8}
+  .log .lg{padding:2px 6px;border-left:2px solid transparent;border-radius:4px}
+  .log .lg.cur{background:rgba(255,180,84,.1);border-left-color:var(--amber);color:#ffd8a5}
+  .steps{margin-top:12px;border-top:1px solid rgba(255,255,255,.07);padding-top:10px;
+       display:flex;flex-direction:column;gap:5px}
+  .stp{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#7986a7;
+       line-height:1.55;padding:4px 8px;border-radius:7px;transition:.18s}
+  .stp i{font-style:normal;color:#5f6c8c;font-weight:700;flex:none}
+  .stp.active{background:rgba(255,180,84,.13);color:#ffd8a5}
+  .stp.active i{color:var(--amber)}
+  .bandhint{font-size:11.5px;color:var(--muted);line-height:1.7;margin:0 0 8px}
+  .bandhint b.hr{color:#7dd3fc}
+  .bandhint b.hc{color:#d8b4fe}
+  .bandhint b.dg{color:#b6c0d4}
+  .chip{font-family:ui-monospace,monospace;font-size:12px;padding:3px 9px;border-radius:7px;
+        background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.4);color:#a8e0ff}
+  .chip.k{background:rgba(255,180,84,.16);border-color:rgba(255,180,84,.55);color:#ffd39b;font-weight:700}
+
+  /* ---- 控制条 ---- */
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0 6px;
+       background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+  button.ctl{background:#232d4a;color:var(--text);border:1px solid #35426a;border-radius:10px;
+       padding:8px 14px;font-size:14px;cursor:pointer;font-family:inherit;transition:.15s}
+  button.ctl:hover{background:#2d3a62}
+  button.ctl.primary{background:linear-gradient(180deg,#3d6ef7,#2f52c8);border-color:#5b83ff;
+       font-weight:600;min-width:92px;box-shadow:0 6px 18px -10px #4e79ff}
+  .counter{font-family:ui-monospace,monospace;color:var(--muted);font-size:13px;margin-left:auto}
+  .speed{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+  input[type=range]{accent-color:#5b83ff;width:120px}
+
+  /* ---- 思想卡片 ---- */
+  .ideas{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+  @media(max-width:900px){.ideas{grid-template-columns:1fr}}
+  .idea h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
+  .idea h3 .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .idea p.core{margin:0 0 8px;font-size:13.5px;color:#ffd39b;line-height:1.7}
+  .idea ul{margin:6px 0 0;padding-left:18px;font-size:13.4px;line-height:1.9;color:#cfd9f2}
+  .idea li::marker{color:#6f86c8}
+  .formula{font-family:ui-monospace,monospace;font-size:12.5px;background:#0e1526;
+       border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:#9fe8c6;
+       overflow-x:auto;margin-top:12px;line-height:1.7}
+  footer{margin-top:22px;color:#6f7c9c;font-size:12.5px;line-height:1.8}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>最短路径算法可视化</h1>
+  <p class="sub">左边是图，右边是算法内部维护的「信息表」。盯着表怎么变，就能看懂算法在想什么。</p>
+  <nav class="tabs">
+    <button class="tab active" data-mode="dijkstra">Dijkstra · 单源最短路</button>
+    <button class="tab" data-mode="floyd">Floyd · 全源最短路</button>
+  </nav>
+</header>
+
+<main>
+  <section class="card stage">
+    <div class="legend" id="legend"></div>
+    <svg id="graph"></svg>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <aside class="card panel">
+    <div id="panelDijkstra">
+      <h2>三个数组 &nbsp;final[] · dist[] · path[]</h2>
+      <div class="chips" id="setChips"></div>
+      <table class="arr" id="arrTable"></table>
+      <div class="fxbox" id="dijNote"></div>
+      <div class="log" id="dijLog"></div>
+      <div class="steps" id="dijSteps">
+        <div class="stp" data-k="init"><i>①</i>初始化三个数组</div>
+        <div class="stp" data-k="observe"><i>②</i>观察 final[]，挑 dist 最小的 vi</div>
+        <div class="stp" data-k="act"><i>③</i>final[vi]=1 收录；再松弛它的邻接点</div>
+        <div class="stp" data-k="done"><i>④</i>循环②③，直到 final 全为 1</div>
+      </div>
+    </div>
+    <div id="panelFloyd" hidden>
+      <h2>距离矩阵 &nbsp;D[i][j] = i 到 j 的当前最短长度</h2>
+      <div class="chips" id="allowedChips"></div>
+      <div class="bandhint" id="bandHint"></div>
+      <div class="matwrap" id="matWrap"></div>
+      <div class="fxbox" id="fxbox"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="controls">
+  <button class="ctl" id="btnReset">⏮ 回到开头</button>
+  <button class="ctl" id="btnPrev">◀ 上一步</button>
+  <button class="ctl primary" id="btnPlay">▶ 播放</button>
+  <button class="ctl" id="btnNext">下一步 ▶</button>
+  <button class="ctl" id="btnSkipK" style="display:none">跳到下一轮 ⏭</button>
+  <span class="counter" id="counter">步骤 1 / 1</span>
+  <span class="speed">速度 <input type="range" id="speed" min="0.4" max="8" step="0.2" value="1.6" /> <span id="speedTxt">1.6×</span></span>
+</div>
+
+<section class="ideas">
+  <article class="card idea">
+    <h3><span class="dot" style="background:var(--amber)"></span>Dijkstra 的思想：三个数组，一轮收一个点</h3>
+    <p class="core">final[] 记「定了没」，dist[] 记「目前多长」，path[] 记「从谁过来的」；每轮收一个 final=0 且 dist 最小的点。</p>
+    <ul>
+      <li>①<b>初始化三个数组</b>：final 全 0；dist 只有源点 0、其余 ∞；path 全空。</li>
+      <li>②<b>观察 final[]</b>：在 final=0 的点里挑 dist 最小的 vi，把 <b>final[vi] 改成 1</b>，收录进最优路径集合。</li>
+      <li>③对 vi 的每个邻接点 vj：若 <b>dist[vi] + w(vi,vj) &lt; dist[vj]</b>，就更新 <b>dist[vj]</b> 与 <b>path[vj]</b>，否则不动。</li>
+      <li>④循环②③，直到所有点的 final 都为 1。</li>
+      <li>为什么敢收：剩下的点 dist 都更大，边权又非负 ⇒ 绕路只会更长，这是<b>贪心</b>；有负权边时这条就不成立。</li>
+      <li>只解决<b>单源</b>；复杂度：朴素 <code>O(V²)</code>，优先队列 <code>O(E log V)</code>。</li>
+    </ul>
+    <div class="formula">dist[vj] ← min( dist[vj], dist[vi] + w(vi,vj) )<br>path[vj] ← vi &nbsp;（仅当 dist 变小时改）</div>
+  </article>
+
+  <article class="card idea">
+    <h3><span class="dot" style="background:var(--purple)"></span>Floyd 的思想：三色彩带 + 逐个扫格</h3>
+    <p class="core">第 k 轮把 k 变成「十字中心」：画三条彩带，彩带上的数字不动，只扫彩带外的格子。</p>
+    <ul>
+      <li>①初始化矩阵：只填直达边，其余 ∞。②依次选顶点当中转点。③以中转点为中心画<b>横、竖、对角线三条彩带</b>。④彩带外的每个数字，用「它所在行的彩带值 + 它所在列的彩带值」去比，小就替换，否则不动。⑤循环②③。</li>
+      <li>彩带为什么不动：经过 k 自己等于没绕路（<span style="color:#7dd3fc">D[k][j]</span> = 0 + D[k][j]），自己到自己又永远是 0。</li>
+      <li>本质是<b>动态规划</b>：i→j 的最短路 = min(不经过 k，i→k 的最短路 + k→j 的最短路)，右边两项上一轮已算好。</li>
+      <li>一次算出<b>所有点对</b>；不适合带<b>负权回路</b>的图（会越绕越短）。</li>
+      <li>复杂度 <code>O(|V|³)</code>：一层 k、两层 i、j，一行递推原地更新。</li>
+    </ul>
+    <div class="formula">D[i][j] = min( D[i][j], D[i][k] + D[k][j] )&nbsp;&nbsp;（k = 1..V，i、j 全部遍历）</div>
+  </article>
+</section>
+
+<footer>
+  演示用图：7 个节点、11 条无向边；Dijkstra 以 A 为源点（三个数组逐轮推进），Floyd 计算全部点对（彩带扫描）。
+  两种算法回答的问题不同：一个「一棵树」，一个「一整张表」。
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ================== 图的数据 ================== */
+  const NODES = ["A","B","C","D","E","F","G"];
+  const POS = {
+    A:[105,125], B:[300,70], C:[250,300], D:[495,205],
+    E:[430,425], F:[690,315], G:[665,485]
+  };
+  const EDGES = [
+    ["A","B",4],["A","C",2],["B","C",1],["B","D",5],["C","D",8],
+    ["C","E",10],["D","E",2],["D","F",6],["E","F",3],["E","G",12],["F","G",4]
+  ];
+  const N = NODES.length;
+  const START = "A";
+  const idxOf = {};
+  NODES.forEach((n,i) => idxOf[n] = i);
+
+  const adj = {};
+  NODES.forEach(n => adj[n] = []);
+  const keyOf = (a,b) => (a < b ? a+"|"+b : b+"|"+a);
+  const edgeIdxByKey = {};
+  EDGES.forEach(([a,b,w], i) => {
+    adj[a].push({ v:b, w });
+    adj[b].push({ v:a, w });
+    edgeIdxByKey[keyOf(a,b)] = i;
+  });
+
+  const fmt = v => (isFinite(v) ? String(v) : "∞");
+  const SVGNS = "http://www.w3.org/2000/svg";
+
+  /* ================== 画图（一次性建元素） ================== */
+  const svg = document.getElementById("graph");
+  svg.setAttribute("viewBox", "0 0 780 540");
+  const gEdges = document.createElementNS(SVGNS, "g");
+  const gNodes = document.createElementNS(SVGNS, "g");
+  const edgeEls = [], nodeEls = {}, nodeDl = {};
+
+  EDGES.forEach(([a,b,w], i) => {
+    const [x1,y1] = POS[a], [x2,y2] = POS[b];
+    const line = document.createElementNS(SVGNS, "line");
+    line.setAttribute("x1",x1); line.setAttribute("y1",y1);
+    line.setAttribute("x2",x2); line.setAttribute("y2",y2);
+    line.setAttribute("class","edge");
+    gEdges.appendChild(line);
+    edgeEls.push(line);
+
+    const dx = x2-x1, dy = y2-y1, len = Math.hypot(dx,dy) || 1;
+    const t = document.createElementNS(SVGNS, "text");
+    t.setAttribute("x", (x1+x2)/2 - dy/len*14);
+    t.setAttribute("y", (y1+y2)/2 + dx/len*14);
+    t.setAttribute("class","ew");
+    t.setAttribute("text-anchor","middle");
+    t.setAttribute("dominant-baseline","central");
+    t.textContent = w;
+    gEdges.appendChild(t);
+  });
+
+  NODES.forEach(n => {
+    const [x,y] = POS[n];
+    const g = document.createElementNS(SVGNS, "g");
+    g.setAttribute("class","node");
+    g.setAttribute("transform", `translate(${x},${y})`);
+    const c = document.createElementNS(SVGNS, "circle");
+    c.setAttribute("r", 22);
+    g.appendChild(c);
+    const t = document.createElementNS(SVGNS, "text");
+    t.setAttribute("class","nl"); t.textContent = n;
+    g.appendChild(t);
+    const dl = document.createElementNS(SVGNS, "text");
+    dl.setAttribute("class","dl"); dl.setAttribute("y", 37);
+    g.appendChild(dl);
+    gNodes.appendChild(g);
+    nodeEls[n] = g; nodeDl[n] = dl;
+  });
+
+  svg.appendChild(gEdges);
+  svg.appendChild(gNodes);
+
+  function paint(nmods, emods, labels) {
+    NODES.forEach(n => {
+      nodeEls[n].setAttribute("class", "node " + (nmods[n] || ""));
+      nodeDl[n].textContent = labels && labels[n] != null ? labels[n] : "";
+    });
+    EDGES.forEach((_, i) => {
+      edgeEls[i].setAttribute("class", "edge " + (emods[i] || ""));
+    });
+  }
+
+  /* ================== Dijkstra：生成步骤（三数组法） ================== */
+  function buildDijkstra(start) {
+    const dist = {}, path = {}, fin = {};
+    NODES.forEach(n => { dist[n] = Infinity; path[n] = null; fin[n] = 0; });
+    dist[start] = 0;
+    const order = [], log = [];
+
+    const snap = extra => ({
+      dist: Object.assign({}, dist),
+      path: Object.assign({}, path),
+      fin: Object.assign({}, fin),
+      order: order.slice(),
+      log: log.slice(),
+      current: extra && extra.current != null ? extra.current : null,
+      activeEdge: extra && extra.activeEdge ? extra.activeEdge : null,
+      candidates: extra && extra.candidates ? extra.candidates : null
+    });
+
+    const steps = [];
+    steps.push({
+      kind: "init", state: snap(),
+      msg: `第一步，<b>初始化三个数组</b>：<b>final[]</b> 全为 0（一个点都还没确定）；<b>dist[]</b> 只有起点 ${start} 是 0，其余全是 ∞；<b>path[]</b> 全空。`
+    });
+
+    for (;;) {
+      const cand = NODES.filter(n => !fin[n] && isFinite(dist[n]));
+      if (!cand.length) break;
+
+      let u = cand[0];
+      for (const n of cand) if (dist[n] < dist[u]) u = n;
+
+      steps.push({
+        kind: "observe", state: snap({ candidates: cand, current: u }),
+        msg: `<b>②观察 final[]</b>：final 还是 0、而且已经有路可走的点是 ${cand.join("、")}，其中 <b>dist 最小的是 ${u}</b>（${dist[u]}）。它就是这个 vi。`
+      });
+
+      fin[u] = 1; order.push(u);
+      log.push(`第 ${order.length} 轮 · vi = ${u}`);
+      steps.push({
+        kind: "freeze", state: snap({ current: u, candidates: cand }),
+        msg: `<b>③final[${u}] = 1</b>，把 ${u} 收录进「最优路径集合」。剩下的点 dist 都不比 ${dist[u]} 小，边权又非负，绕过去只会更长 —— 所以 ${u} 的距离从此不会再被改小（贪心）。`
+      });
+
+      const base = dist[u];
+      for (const { v, w } of adj[u]) {
+        const old = dist[v];
+        const nd = base + w;
+        if (nd < old) {
+          dist[v] = nd; path[v] = u;
+          log[log.length - 1] += `, dist[${v}]=${nd}`;
+          steps.push({
+            kind: "relax-ok", i: u, j: v, w, base, old, nd,
+            state: snap({ current: u, activeEdge: keyOf(u, v) }),
+            msg: `检查 ${u} 的邻接点 <b>${v}</b>：dist[${u}] + ⟨${u},${v}⟩ = ${base} + ${w} = <b>${nd}</b> &lt; dist[${v}] = ${fmt(old)} → <b class="k">更新 dist[${v}] = ${nd}，path[${v}] = ${u}</b>。`
+          });
+        } else {
+          steps.push({
+            kind: "relax-no", i: u, j: v, w, base, old, nd,
+            state: snap({ current: u, activeEdge: keyOf(u, v) }),
+            msg: `检查 ${u} 的邻接点 <b>${v}</b>：${base} + ${w} = ${fmt(nd)}，<b>不小于</b> dist[${v}] = ${fmt(old)} → 不动：dist[${v}] 和 path[${v}] 都保持原样。`
+          });
+        }
+      }
+      if (!log[log.length - 1].includes(", dist[")) log[log.length - 1] += " · 邻接点无需更新";
+    }
+
+    steps.push({
+      kind: "done", state: snap(),
+      msg: `<b>④</b>final[] 全为 1，${NODES.length} 个点都进了最优路径集合，收录顺序 <b>${order.join(" → ")}</b>。dist[] 就是最短长度，path[] 连起来就是一棵<b>最短路径树</b>（绿色边）。`
+    });
+    return steps;
+  }
+
+  /* ================== Floyd：生成步骤 ================== */
+  function buildFloyd() {
+    const D = [], nxt = [];
+    for (let i = 0; i < N; i++) {
+      D.push([]); nxt.push([]);
+      for (let j = 0; j < N; j++) {
+        D[i][j] = (i === j ? 0 : Infinity);
+        nxt[i][j] = (i === j ? i : -1);
+      }
+    }
+    EDGES.forEach(([a,b,w]) => {
+      const i = idxOf[a], j = idxOf[b];
+      D[i][j] = w; D[j][i] = w;
+      nxt[i][j] = j; nxt[j][i] = i;
+    });
+
+    const snap = extra => ({
+      D: D.map(r => r.slice()),
+      nxt: nxt.map(r => r.slice()),
+      k: extra && extra.k != null ? extra.k : null,
+      scan: extra && extra.scan ? extra.scan : null
+    });
+
+    const steps = [];
+    steps.push({
+      kind: "init", state: snap(),
+      msg: `第一步，<b>初始化矩阵</b>：只认识直接相连的边 —— 有边就填边权，没边就是 ∞；对角线是「自己到自己」，填 0。`
+    });
+
+    for (let k = 0; k < N; k++) {
+      const K = NODES[k];
+      const cells = [];
+      for (let i = 0; i < N; i++) {
+        for (let j = 0; j < N; j++) {
+          if (i === j || i === k || j === k) continue;
+          cells.push([i, j]);
+        }
+      }
+
+      steps.push({
+        kind: "k-start", state: snap({ k }),
+        msg: `第 <b>${k+1}</b> 轮：选 <b>${K}</b> 当中转点，以它为中心画出<b>横彩带</b>（第 ${K} 行）、<b>竖彩带</b>（第 ${K} 列）和<b>对角彩带</b>。三条彩带上的数字这一轮<b>一定不动</b>：经过 ${K} 自己等于没绕路，自己到自己又永远是 0。下面只扫彩带<b>以外</b>的 ${cells.length} 个格子。`
+      });
+
+      cells.forEach(([i, j], n) => {
+        const ik = D[i][k], kj = D[k][j];
+        const oldV = D[i][j];
+        const via = ik + kj;
+        const better = via < oldV;
+        if (better) {
+          D[i][j] = via;
+          nxt[i][j] = nxt[i][k];
+        }
+        steps.push({
+          kind: "check", improved: better, i, j, k, ik, kj, old: oldV, via,
+          state: snap({ k, scan: { i, j, n: n + 1, total: cells.length } }),
+          msg: better
+            ? `<b>${NODES[i]}→${NODES[j]}</b> 这一格：竖彩带里 ${NODES[i]}→${NODES[k]} = <b>${fmt(ik)}</b>，横彩带里 ${NODES[k]}→${NODES[j]} = <b>${fmt(kj)}</b>，相加 <b>${fmt(via)}</b> 比原来的 ${fmt(oldV)} 小 → <b class="k">替换</b>。`
+            : `<b>${NODES[i]}→${NODES[j]}</b> 这一格：${fmt(ik)} + ${fmt(kj)} = ${fmt(via)}，<b>不小于</b>原来的 ${fmt(oldV)} → 保持不动。`
+        });
+      });
+    }
+
+    steps.push({
+      kind: "done", state: snap(),
+      msg: `所有中转点轮完，矩阵稳定：第 i 行第 j 列就是任意两点间的最短距离。每一轮都在<b>上一轮的表</b>上放宽一个中转点，层层叠加 —— 这就是动态规划。`
+    });
+    return steps;
+  }
+
+  /* ================== 渲染 ================== */
+  const arrTable = document.getElementById("arrTable");
+  arrTable.innerHTML =
+    `<colgroup><col style="width:62px">${"<col>".repeat(N)}</colgroup>`
+    + `<thead><tr><th class="rl">顶点</th>${NODES.map(n => `<th>${n}</th>`).join("")}</tr></thead>`
+    + `<tbody>` + ["final", "dist", "path"].map(r =>
+        `<tr><th class="rl">${r}[]</th>${NODES.map(n => `<td id="${r}-${n}"></td>`).join("")}</tr>`
+      ).join("") + `</tbody>`;
+
+  function renderArrays(st, prevSt) {
+    const chips = document.getElementById("setChips");
+    const L = st.order.length;
+    chips.innerHTML = L
+      ? `收录顺序：` + st.order.map((n, i) =>
+          `<span class="chip${i === L - 1 ? " k" : ""}">${n}</span>`).join("")
+        + `<span class="chip" style="background:transparent;border-color:var(--line);color:var(--muted)">已有 ${L} / ${NODES.length} 个 final=1</span>`
+      : `<span class="chip" style="background:transparent;border-color:var(--line);color:var(--muted)">还没有点被收录（final 全 0）</span>`;
+
+    const cands = st.candidates || [];
+    NODES.forEach(n => {
+      const f = document.getElementById("final-" + n);
+      let fc = "fin" + (st.fin[n] ? " on" : "");
+      if (!st.fin[n] && cands.indexOf(n) >= 0) fc += " hlcand";
+      if (n === st.current) fc += " hl";
+      if (prevSt && prevSt.fin[n] !== st.fin[n]) fc += " fg";
+      f.className = fc;
+      f.textContent = st.fin[n];
+
+      const d = document.getElementById("dist-" + n);
+      let dc = "dst" + (isFinite(st.dist[n]) ? "" : " inf");
+      if (n === st.current) dc += " hl";
+      if (prevSt && prevSt.dist[n] !== st.dist[n]) dc += " fg";
+      d.className = dc;
+      d.textContent = fmt(st.dist[n]);
+
+      const pt = document.getElementById("path-" + n);
+      let pc = "pth";
+      if (n === st.current) pc += " hl";
+      if (prevSt && prevSt.path[n] !== st.path[n]) pc += " fb";
+      pt.className = pc;
+      pt.textContent = st.path[n] || "−";
+    });
+  }
+
+  const dijNote = document.getElementById("dijNote");
+  const dijSteps = document.getElementById("dijSteps");
+  const dijLog = document.getElementById("dijLog");
+
+  function renderLog(st) {
+    if (!st.log.length) {
+      dijLog.innerHTML = `<div class="lg">（还没有点被收录）</div>`;
+      return;
+    }
+    dijLog.innerHTML = st.log.map((t, i) =>
+      `<div class="lg${i === st.log.length - 1 ? " cur" : ""}">${t}</div>`).join("");
+    const cur = dijLog.lastElementChild;
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  }
+
+  function renderDijSteps(step) {
+    const phase = step.kind === "init" ? "init"
+      : step.kind === "observe" ? "observe"
+      : step.kind === "done" ? "done" : "act";
+    dijSteps.querySelectorAll(".stp").forEach(el =>
+      el.classList.toggle("active", el.dataset.k === phase));
+  }
+
+  function renderDijNote(st, step) {
+    const cands = st.candidates || [];
+    if (step.kind === "init") {
+      dijNote.innerHTML = `<div class="ttl">三个数组各管一件事</div>`
+        + `<div><span class="cv">final[]</span> 这个点定下来没有 &nbsp;·&nbsp; `
+        + `<span class="cb">dist[]</span> 目前最短多长 &nbsp;·&nbsp; `
+        + `<span class="cp">path[]</span> 是从谁过来的</div>`;
+      return;
+    }
+    if (step.kind === "observe") {
+      dijNote.innerHTML = `<div class="ttl">② 观察 final[]，在 final=0 里挑 dist 最小的</div>`
+        + `<div>候选：` + cands.map(n =>
+            `<span class="${n === st.current ? "cv" : "cb"}">${n}(${fmt(st.dist[n])})</span>`).join(" &nbsp;")
+        + `</div><div>最小 = <b class="cv">${st.current}</b>，dist = ${fmt(st.dist[st.current])} → 就是它</div>`;
+      return;
+    }
+    if (step.kind === "freeze") {
+      dijNote.innerHTML = `<div class="ttl">③ 收录 vi 进「最优路径集合」</div>`
+        + `<div><span class="cv">final[${st.current}]</span> : 0 → <b class="ok">1</b>`
+        + ` &nbsp;&nbsp;已收 {${st.order.join(", ")}}</div>`;
+      return;
+    }
+    if (step.kind === "relax-ok" || step.kind === "relax-no") {
+      const ok = step.kind === "relax-ok";
+      dijNote.innerHTML = `<div class="ttl">③ 检查 ${step.i} 的邻接点 ${step.j}</div>`
+        + `<div>dist[${step.i}] + ⟨${step.i},${step.j}⟩ = <span class="cp">${fmt(step.base)}</span> + `
+        + `<span class="cb">${step.w}</span> = <b class="cv">${fmt(step.nd)}</b>`
+        + ` &nbsp;${ok ? "&lt;" : "≥"}&nbsp; dist[${step.j}] = ${fmt(step.old)}</div>`
+        + `<div>` + (ok
+            ? `<span class="ok">✓ 更新 dist[${step.j}] = ${fmt(step.nd)}、path[${step.j}] = ${step.i}</span>`
+            : `<span class="no">✕ 不更小，dist[] 与 path[] 都不动</span>`)
+        + `</div>`;
+      return;
+    }
+    dijNote.innerHTML = `<div class="ttl">④ 循环结束</div>`
+      + `<div><span class="ok">✓</span> final[] 全为 1，dist[] 即最短路长度，path[] 连成最短路径树</div>`;
+  }
+
+  const matWrap = document.getElementById("matWrap");
+  const allowedChips = document.getElementById("allowedChips");
+
+  function renderMatrix(st, step) {
+    let max = 1;
+    st.D.forEach(row => row.forEach(v => { if (isFinite(v) && v > max) max = v; }));
+    const k = st.k;
+    const scan = st.scan;
+    const improved = step.kind === "check" && step.improved;
+
+    let html = '<table class="mat"><thead><tr><th></th>';
+    NODES.forEach(n => html += `<th>${n}</th>`);
+    html += "</tr></thead><tbody>";
+
+    for (let i = 0; i < N; i++) {
+      html += `<tr><th>${NODES[i]}</th>`;
+      for (let j = 0; j < N; j++) {
+        const v = st.D[i][j];
+        let cls = "cell";
+        if (!isFinite(v)) cls += " inf";
+        if (i === j) cls += " banddiag";
+        if (k != null && i === k && j !== k) cls += " bandrow";
+        if (k != null && j === k && i !== k) cls += " bandcol";
+        if (k != null && i === k && j === k) cls += " center";
+        if (scan) {
+          if (j === k && i === scan.i) cls += " helper-col";
+          if (i === k && j === scan.j) cls += " helper-row";
+          if (i === scan.i && j === scan.j) cls += " cursor" + (improved ? " upd" : "");
+        }
+        const alpha = isFinite(v) ? (0.03 + 0.26 * (1 - v / max)) : 0;
+        const style = isFinite(v) && i !== j
+          ? `style="background:rgba(56,189,248,${alpha.toFixed(3)})"` : "";
+        html += `<td class="${cls}" ${style}>${isFinite(v) ? v : "∞"}</td>`;
+      }
+      html += "</tr>";
+    }
+    html += "</tbody></table>";
+    matWrap.innerHTML = html;
+
+    renderChips(st, step);
+    renderFormula(st, step);
+  }
+
+  function renderChips(st, step) {
+    const k = st.k;
+    const allDone = step.kind === "done";
+    const allowed = allDone ? NODES.slice() : (k == null ? [] : NODES.slice(0, k + 1));
+    allowedChips.innerHTML = allowed.length
+      ? allowed.map((n, i) => `<span class="chip${i === k ? " k" : ""}">${n}</span>`).join("")
+        + `<span class="chip" style="background:transparent;border-color:var(--line);color:var(--muted)">`
+        + (allDone ? "全部点都可借道" : "其余点暂不允许借道") + `</span>`
+      : `<span class="chip" style="background:transparent;border-color:var(--line);color:var(--muted)">尚未开始，只认直达边</span>`;
+
+    const hintEl = document.getElementById("bandHint");
+    if (step.kind === "done") hintEl.innerHTML = `七轮全部结束：每一格都是两点间的最终最短距离`;
+    else if (k == null) hintEl.innerHTML = `初始矩阵：对角线是 0，没有直达边的格子是 ∞`;
+    else hintEl.innerHTML = `以 <b class="hr">${NODES[k]}</b> 为中心画三条彩带：`
+      + `<b class="hr">横</b>= 第 ${NODES[k]} 行，<b class="hc">竖</b>= 第 ${NODES[k]} 列，`
+      + `<b class="dg">对角</b>= 自己到自己；彩带上的数字本轮不变。`;
+  }
+
+  const fxbox = document.getElementById("fxbox");
+
+  function renderFormula(st, step) {
+    const k = st.k, scan = st.scan;
+    if (step.kind === "done") {
+      fxbox.innerHTML = `<div class="ttl">全部轮次结束</div>`
+        + `<div><span class="ok">✓</span> 矩阵已稳定：每一格都是两点间的最短距离</div>`;
+      return;
+    }
+    if (k == null) {
+      fxbox.innerHTML = `<div class="ttl">选定中转点后，这里会显示每一次比较的算式</div>`
+        + `<div><span class="cp">竖彩带值</span> + <span class="cb">横彩带值</span> 与 本格 比较 → 小则替换</div>`;
+      return;
+    }
+    const K = NODES[k];
+    if (!scan || step.kind !== "check") {
+      const t = step.kind === "done" ? "全部轮次结束" : "彩带已就位，开始扫彩带外的格子";
+      fxbox.innerHTML = `<div class="ttl">中转点 <span class="cv">${K}</span> · 横竖对角三条彩带不动</div>`
+        + `<div>${t}</div>`;
+      return;
+    }
+    const I = NODES[scan.i], J = NODES[scan.j];
+    const ok = step.improved;
+    fxbox.innerHTML =
+        `<div class="ttl">中转点 <span class="cv">${K}</span> · 第 ${scan.n} / ${scan.total} 格</div>`
+      + `<div>先算：<span class="cp">D[${I}][${K}]</span> + <span class="cb">D[${K}][${J}]</span> = `
+      + `<span class="cp">${fmt(step.ik)}</span> + <span class="cb">${fmt(step.kj)}</span> = <b class="cv">${fmt(step.via)}</b></div>`
+      + `<div>再比：<span class="cv">D[${I}][${J}]</span> = ${fmt(step.old)}`
+      + (ok ? ` → <b class="ok">${fmt(step.via)}</b>` : "")
+      + ` &nbsp;<span class="${ok ? "ok" : "no"}">${ok ? "✓ 更小，替换" : "✕ 不更小，保持"}</span></div>`
+      + `<div class="bar"><i style="width:${(scan.n / scan.total * 100).toFixed(1)}%"></i></div>`;
+  }
+
+  const LEGENDS = {
+    dijkstra: [
+      ["var(--amber)", "当前 vi"],
+      ["var(--green)", "final=1 已收录 / 最短路径树"],
+      ["var(--blue)", "final=0 候选 · 正在松弛"],
+      ["#4a5a86", "还没算到（dist=∞）"]
+    ],
+    floyd: [
+      ["var(--amber)", "正在检查的格子"],
+      ["var(--blue)", "横彩带（第 k 行）"],
+      ["var(--purple)", "竖彩带（第 k 列）"],
+      ["#94a3b8", "对角彩带（自己到自己）"],
+      ["var(--green)", "被替换的格子 / 新路径"]
+    ]
+  };
+
+  function renderLegend(mode) {
+    document.getElementById("legend").innerHTML =
+      LEGENDS[mode].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
+  }
+
+  /* ================== 状态机 ================== */
+  const store = {
+    dijkstra: { steps: buildDijkstra(START), i: 0 },
+    floyd: { steps: buildFloyd(), i: 0 }
+  };
+  let mode = "dijkstra";
+  let playing = false, timer = null;
+
+  const msgEl = document.getElementById("msg");
+  const counterEl = document.getElementById("counter");
+  const btnPlay = document.getElementById("btnPlay");
+
+  function fpath(nxt, i, j) {
+    if (i === j) return [i];
+    const p = [i];
+    let c = i, guard = 0;
+    while (c !== j) {
+      c = nxt[c][j];
+      if (c < 0 || guard++ > N + 2) return [];
+      p.push(c);
+    }
+    return p;
+  }
+
+  function render() {
+    const m = store[mode];
+    const step = m.steps[m.i];
+    counterEl.textContent = `步骤 ${m.i + 1} / ${m.steps.length}`;
+    msgEl.innerHTML = step.msg;
+
+    if (mode === "dijkstra") {
+      const st = step.state;
+      const prevSt = m.i > 0 ? m.steps[m.i - 1].state : null;
+      const nmods = {}, emods = {}, labels = {};
+      NODES.forEach(n => {
+        labels[n] = fmt(st.dist[n]);
+        const c = [];
+        if (st.fin[n]) c.push("done");
+        if (n === st.current) c.push("current");
+        else if (st.candidates && st.candidates.indexOf(n) >= 0) c.push("cand");
+        else if (!st.fin[n] && isFinite(st.dist[n])) c.push("frontier");
+        nmods[n] = c.join(" ");
+      });
+      NODES.forEach(v => {
+        const p = st.path[v];
+        if (p) {
+          const ei = edgeIdxByKey[keyOf(v, p)];
+          if (ei != null) emods[ei] = "tree";
+        }
+      });
+      if (st.activeEdge) {
+        const ei = edgeIdxByKey[st.activeEdge];
+        if (ei != null) emods[ei] = "active";
+      }
+      paint(nmods, emods, labels);
+      renderArrays(st, prevSt);
+      renderDijNote(st, step);
+      renderLog(st);
+      renderDijSteps(step);
+    } else {
+      const st = step.state;
+      const nmods = {}, emods = {};
+      if (step.kind === "check" && step.improved) {
+        const p1 = fpath(st.nxt, step.i, step.k);
+        const p2 = fpath(st.nxt, step.k, step.j);
+        const path = p1.concat(p2.slice(1)).map(idx => NODES[idx]);
+        path.forEach(n => nmods[n] = "path");
+        for (let t = 0; t + 1 < path.length; t++) {
+          const ei = edgeIdxByKey[keyOf(path[t], path[t + 1])];
+          if (ei != null) emods[ei] = "pathedge";
+        }
+      }
+      if (st.k != null) nmods[NODES[st.k]] = "current";
+      paint(nmods, emods, {});
+      renderMatrix(st, step);
+    }
+  }
+
+  function setMode(next) {
+    pause();
+    mode = next;
+    document.querySelectorAll(".tab").forEach(t =>
+      t.classList.toggle("active", t.dataset.mode === mode));
+    document.getElementById("panelDijkstra").hidden = mode !== "dijkstra";
+    document.getElementById("panelFloyd").hidden = mode !== "floyd";
+    document.getElementById("btnSkipK").style.display = mode === "floyd" ? "" : "none";
+    document.querySelector("main").classList.toggle("floyd", mode === "floyd");
+    renderLegend(mode);
+    render();
+  }
+
+  /* ================== 播放控制 ================== */
+  function delay() {
+    const s = parseFloat(document.getElementById("speed").value);
+    return (mode === "floyd" ? 240 : 820) / s;
+  }
+
+  function tick() {
+    const m = store[mode];
+    if (m.i >= m.steps.length - 1) { pause(); return; }
+    m.i++;
+    render();
+    if (m.i >= m.steps.length - 1) { pause(); return; }
+    timer = setTimeout(tick, delay());
+  }
+
+  function play() {
+    const m = store[mode];
+    if (m.i >= m.steps.length - 1) m.i = 0;
+    playing = true;
+    btnPlay.textContent = "⏸ 暂停";
+    render();
+    timer = setTimeout(tick, delay());
+  }
+
+  function pause() {
+    playing = false;
+    if (timer) { clearTimeout(timer); timer = null; }
+    btnPlay.textContent = "▶ 播放";
+  }
+
+  document.getElementById("btnPlay").addEventListener("click", () => {
+    if (playing) pause(); else play();
+  });
+  document.getElementById("btnNext").addEventListener("click", () => {
+    pause();
+    const m = store[mode];
+    if (m.i < m.steps.length - 1) { m.i++; render(); }
+  });
+  document.getElementById("btnSkipK").addEventListener("click", () => {
+    pause();
+    if (mode !== "floyd") return;
+    const m = store[mode];
+    const cur = m.steps[m.i].state.k;
+    if (cur == null) { m.i = m.steps.length - 1; render(); return; }
+    let n = m.i + 1;
+    while (n < m.steps.length - 1 && m.steps[n].state.k === cur) n++;
+    m.i = Math.min(n, m.steps.length - 1);
+    render();
+  });
+
+  document.getElementById("btnPrev").addEventListener("click", () => {
+    pause();
+    const m = store[mode];
+    if (m.i > 0) { m.i--; render(); }
+  });
+  document.getElementById("btnReset").addEventListener("click", () => {
+    pause();
+    store[mode].i = 0;
+    render();
+  });
+  document.getElementById("speed").addEventListener("input", e => {
+    document.getElementById("speedTxt").textContent = parseFloat(e.target.value).toFixed(1) + "×";
+  });
+  document.querySelectorAll(".tab").forEach(t => {
+    t.addEventListener("click", () => setMode(t.dataset.mode));
+  });
+  window.addEventListener("keydown", e => {
+    if (e.code === "Space") { e.preventDefault(); playing ? pause() : play(); }
+    if (e.code === "ArrowRight") document.getElementById("btnNext").click();
+    if (e.code === "ArrowLeft") document.getElementById("btnPrev").click();
+  });
+
+  renderLegend("dijkstra");
+  render();
+
+  // 支持链接直达：?mode=floyd&step=12
+  const q = new URLSearchParams(location.search);
+  const qm = q.get("mode");
+  if (qm === "floyd" || qm === "dijkstra") setMode(qm);
+  const qs = parseInt(q.get("step"), 10);
+  if (!isNaN(qs)) {
+    const m = store[mode];
+    m.i = Math.min(Math.max(qs - 1, 0), m.steps.length - 1);
+    render();
+  }
+})();
+</script>
+</body>
+</html>
